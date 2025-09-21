@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>🌟 Sorpresa para ti, Maritza 🌟</title>
+<style>
+  :root{
+    --bg0:#060606; --bg1:#0d0d10;
+    --white:#f8f8f8;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(1600px 1100px at 50% -24%, rgba(255,215,0,.09), transparent 64%),
+      radial-gradient(900px 700px at 15% 10%, rgba(255,170,120,.06), transparent 60%),
+      radial-gradient(1200px 900px at 85% 14%, rgba(255,180,200,.05), transparent 60%),
+      linear-gradient(180deg,var(--bg0),var(--bg1));
+    color:var(--white); overflow:hidden;
+    font-family: system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  }
+
+  /* Bokeh de fondo (parallax muy suave) */
+  .bokeh{position:fixed;inset:-10%;pointer-events:none;z-index:0;opacity:.45;
+    background:
+      radial-gradient(180px 180px at 18% 14%, rgba(255,230,80,.08), transparent 65%),
+      radial-gradient(220px 220px at 78% 18%, rgba(255,180,120,.07), transparent 70%),
+      radial-gradient(200px 200px at 30% 72%, rgba(255,220,120,.07), transparent 70%),
+      radial-gradient(210px 210px at 76% 82%, rgba(255,160,200,.07), transparent 65%);
+    filter: blur(3px);
+    animation: bokehDrift 28s ease-in-out infinite alternate;
+  }
+  @keyframes bokehDrift{from{transform:translateY(-1.6%)}to{transform:translateY(1.2%)}}
+
+  /* Viñeta */
+  .vignette{position:fixed;inset:0;pointer-events:none;z-index:1;
+    background:
+      radial-gradient(140vw 120vh at 50% 60%, transparent 60%, rgba(0,0,0,.45) 100%);
+  }
+
+  #scene{ position:fixed; inset:0; display:block; z-index:2;
+    filter: drop-shadow(0 0 8px rgba(255,215,0,.25)) drop-shadow(0 0 16px rgba(255,215,0,.18));
+  }
+
+  #title{
+    position:fixed; left:0; right:0; top:max(18px, env(safe-area-inset-top, 18px));
+    text-align:center; z-index:4; font-weight:900; letter-spacing:.04em;
+    font-size:clamp(1.15rem, 1.8vw + .9rem, 2.2rem);
+    text-shadow:0 0 6px rgba(255,215,0,.55), 0 0 18px rgba(255,215,0,.35), 0 0 36px rgba(255,111,179,.25);
+    pointer-events:none;
+  }
+
+  #audioBtn{
+    position:fixed; right:max(12px, env(safe-area-inset-right,12px));
+    bottom:max(14px, env(safe-area-inset-bottom,14px)); z-index:6;
+    cursor:pointer; color:#fff; border:1px solid rgba(255,255,255,.25);
+    background:rgba(255,255,255,.12); padding:8px 10px; border-radius:999px;
+    backdrop-filter: blur(8px) saturate(1.05);
+  }
+
+  #lightbox{ position:fixed; inset:0; z-index:7; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.75) }
+  #lightbox img{ max-width:min(92vw,1100px); max-height:80vh; border-radius:18px; box-shadow:0 20px 60px rgba(0,0,0,.6), 0 0 0 3px rgba(255,215,0,.55) inset }
+
+  #hud{ display:none; position:fixed; left:8px; top:max(6px, env(safe-area-inset-top, 6px)); font:12px ui-monospace,monospace; opacity:.45; z-index:5; user-select:none }
+
+  @media (prefers-reduced-motion: reduce){ #scene{ filter:none } .bokeh{animation:none} }
+</style>
+</head>
+<body>
+  <div class="bokeh"></div>
+  <div class="vignette"></div>
+
+  <div id="title">Para ti, Maritza 💛</div>
+  <canvas id="scene"></canvas>
+
+  <div id="lightbox"><img alt="foto" /></div>
+  <div id="hud"></div>
+
+  <button id="audioBtn" title="Música">🔇</button>
+  <audio id="bgm" src="sonidos/musica.mp3" loop autoplay muted></audio>
+
+<script>
+/* =============== CONFIG MÁS ROMÁNTICA =============== */
+const CONFIG = {
+  SAFE_TOP: 95, // margen bajo el título
+
+  MESSAGES: [
+    "Eres mi paz","Te elijo hoy","Mi sueño hecho realidad",
+    "Gracias por existir","Juntos todo es mejor","Te amo","Maritza 💛",
+    "Mi lugar favorito eres tú","Eres mi sol cada día","Contigo","Te amo, Maritza"
+  ],
+
+  PHOTOS: [
+    "img/imagen 1.jpg","img/imagen 2.jpg","img/imagen 3.jpg",
+    "img/imagen 4.jpg","img/imagen 5.jpg","img/imagen 6.jpg"
+  ],
+
+  /* caída suave & romántica */
+  MIN_SPEED: 28,
+  MAX_SPEED: 95,
+  SWAY: 22,
+  ROT_SPEED: 0.26,
+
+  /* texto visible y elegante */
+  TEXT_MIN: 18, TEXT_MAX: 44,
+  TEXT_STROKE: true,
+  TEXT_GLOW: true,
+  TEXT_FONT: "Georgia, 'Times New Roman', serif",
+
+  /* polaroids */
+  PHOTO_MIN: 110, PHOTO_MAX: 190,
+  LABEL_NAME: "Maritza 💛",
+
+  /* balance: más corazones/flores, menos fotos */
+  P_MSG:   .36,
+  P_PHOTO: .16,
+  P_HEART: .30,
+  P_FLOWER:.12,
+  P_SPARK:.06,
+
+  /* densidad */
+  MAX_PARTICLES_BASE: 150,    // PC
+  MAX_PARTICLES_MOBILE: 95,   // móvil
+  SPAWN_PER_SEC: 58,
+  BOOT_SPAWN: 70,
+
+  /* tope de fotos simultáneas */
+  MAX_PHOTOS_DESKTOP: 12,
+  MAX_PHOTOS_MOBILE: 8
+};
+/* ===================================================== */
+
+/* Utilidades y estado base */
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=arr=>arr[(Math.random()*arr.length)|0];
+const isMobile = /Mobi|Android/i.test(navigator.userAgent);
+const dpr = Math.max(1, Math.min(2.5, devicePixelRatio||1));
+function vp(){const v=visualViewport;return v?{w:Math.round(v.width),h:Math.round(v.height)}:{w:innerWidth,h:innerHeight};}
+
+const canvas=document.getElementById('scene');
+const ctx=canvas.getContext('2d');
+const hud=document.getElementById('hud');
+
+function resize(){
+  const {w,h}=vp();
+  canvas.width=Math.floor(w*dpr);
+  canvas.height=Math.floor(h*dpr);
+  canvas.style.width=w+'px';
+  canvas.style.height=h+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',resize);
+visualViewport?.addEventListener('resize',resize);
+visualViewport?.addEventListener('scroll',resize);
+
+/* ---- Carga tolerante de fotos (espacios/extensiones) ---- */
+const cache=new Map();
+function candidatesFor(src){
+  const enc = encodeURI(src);
+  const exts=['.jpg','.jpeg','.png','.webp'];
+  const out=[src, enc];
+  const dot=src.lastIndexOf('.');
+  if(dot>0){ const base=src.slice(0,dot); exts.forEach(e=>out.push(base+e, encodeURI(base+e))); }
+  else{ exts.forEach(e=> out.push(src+e, encodeURI(src+e))); }
+  return [...new Set(out)];
+}
+function loadImgSmart(src){
+  if(cache.has(src)) return cache.get(src);
+  const holder={ok:false,img:null};
+  cache.set(src, holder);
+  const list=candidatesFor(src);
+  let i=0; (function tryNext(){
+    if(i>=list.length) return;
+    const im=new Image();
+    im.onload=()=>{ holder.ok=true; holder.img=im; };
+    im.onerror=()=>{ i++; tryNext(); };
+    im.src=list[i++];
+  })();
+  return holder;
+}
+CONFIG.PHOTOS.forEach(loadImgSmart);
+
+/* --------------- Partículas --------------- */
+class Drop{
+  constructor(){ this.alive=false; }
+  init(type){
+    const {w,h}=vp();
+    this.alive=true; this.type=type;
+
+    // columnas para evitar amontonamiento
+    const lanes = Math.max(6, Math.floor(w/180));
+    const laneW = w/lanes;
+    this.x = (Math.floor(Math.random()*lanes) + 0.5) * laneW + rnd(-laneW*0.16, laneW*0.16);
+    this.y = -34;
+
+    this.speed = rnd(CONFIG.MIN_SPEED, CONFIG.MAX_SPEED);
+    this.swayA = Math.random()*Math.PI*2; this.swayV=rnd(.45,.95); this.swayAmp=rnd(CONFIG.SWAY*0.35, CONFIG.SWAY);
+    this.rot = rnd(-Math.PI*0.06, Math.PI*0.06);
+    this.rotV = rnd(-CONFIG.ROT_SPEED, CONFIG.ROT_SPEED);
+    this.depth = rnd(.78, 1.2); this.alpha=rnd(.88,1);
+
+    if(type==="msg"){
+      this.text=pick(CONFIG.MESSAGES);
+      this.size=Math.round(rnd(CONFIG.TEXT_MIN,CONFIG.TEXT_MAX));
+      this.colA="hsl(51 100% 64%)"; this.colB="hsl(335 90% 72%)";
+    }else if(type==="photo"){
+      const list=CONFIG.PHOTOS.map(p=>cache.get(p)).filter(Boolean).filter(o=>o.ok);
+      this.holder = list.length ? pick(list) : loadImgSmart(pick(CONFIG.PHOTOS));
+      this.w=rnd(CONFIG.PHOTO_MIN,CONFIG.PHOTO_MAX);
+      this.h=this.w*rnd(.95,1.15);
+      this.bounds = {x:0,y:0,w:this.w,h:this.h,rot:0};
+    }else if(type==="heart"){
+      this.size=rnd(16,30);
+      this.color=Math.random()<0.66?"#ffd24d":"#ff6b88";
+    }else if(type==="flower"){
+      this.size=rnd(14,28);
+    }else{ // sparkle
+      this.r0 = rnd(1.2,2.0);
+      this.life = rnd(0.9,1.6);
+      this.t = 0;
+    }
+  }
+  step(dt){
+    const {w,h}=vp();
+    this.y+=this.speed*this.depth*dt;
+    this.swayA+=this.swayV*dt;
+    this.x+=Math.sin(this.swayA)*this.swayAmp*dt;
+    this.rot+=this.rotV*dt;
+
+    if(this.type==="spark"){ this.t += dt; if(this.t>this.life) this.alive=false; }
+    if(this.y>h+70) this.alive=false;
+
+    if(this.type==="photo"){
+      this.bounds.x = this.x - this.w/2;
+      this.bounds.y = this.y - this.h/2;
+      this.bounds.w = this.w; this.bounds.h = this.h; this.bounds.rot = this.rot;
+    }
+  }
+  draw(){
+    ctx.save(); ctx.globalAlpha=this.alpha;
+    const ySafe = (y) => Math.max(y, CONFIG.SAFE_TOP + 10);
+
+    if(this.type==="msg"){
+      const yDraw = ySafe(this.y);
+      ctx.font=`italic 800 ${this.size}px ${CONFIG.TEXT_FONT}`;
+      ctx.textAlign="center"; ctx.textBaseline="middle";
+      if(CONFIG.TEXT_STROKE){ ctx.lineWidth = Math.max(2, Math.floor(this.size*0.14)); ctx.strokeStyle="rgba(0,0,0,.65)"; ctx.strokeText(this.text, this.x, yDraw); }
+      const g = ctx.createLinearGradient(this.x, yDraw-this.size*.7, this.x, yDraw+this.size*.7);
+      g.addColorStop(0,this.colA); g.addColorStop(1,this.colB);
+      if(CONFIG.TEXT_GLOW){ ctx.shadowColor="rgba(255,215,0,.55)"; ctx.shadowBlur=22; }
+      ctx.fillStyle=g; ctx.fillText(this.text,this.x,yDraw);
+      ctx.shadowBlur=0;
+
+    }else if(this.type==="photo"){
+      const ok = this.holder && this.holder.ok && this.holder.img;
+      const yDraw = ySafe(this.y + 12);
+      ctx.translate(this.x, yDraw); ctx.rotate(this.rot);
+      const w=this.w, h=this.h, r=16;
+
+      const pad = 14, padBottom = 36;
+      const pw = w + pad*2, ph = h + pad + padBottom;
+
+      ctx.shadowColor="rgba(0,0,0,.35)"; ctx.shadowBlur=26;
+      roundRect(-pw/2,-ph/2,pw,ph,18,true,"rgba(255,255,255,.94)");
+      ctx.shadowBlur=0;
+      roundRect(-pw/2,-ph/2,pw,ph,18,false,null,"rgba(255,215,0,.7)");
+
+      ctx.save();
+      roundRect(-w/2, -h/2 - (padBottom/2 - pad/2), w, h, 12, false);
+      ctx.clip();
+      if(ok){
+        ctx.drawImage(this.holder.img, -w/2, -h/2 - (padBottom/2 - pad/2), w, h);
+        ctx.fillStyle="rgba(255,190,110,.12)";
+        ctx.fillRect(-w/2, -h/2 - (padBottom/2 - pad/2), w, h);
+      }else{
+        ctx.fillStyle="rgba(255,255,255,.12)";
+        ctx.fillRect(-w/2, -h/2 - (padBottom/2 - pad/2), w, h);
+      }
+      ctx.restore();
+
+      ctx.fillStyle="#222"; ctx.globalAlpha=.9;
+      ctx.font="600 13px system-ui, Arial";
+      ctx.textAlign="center"; ctx.textBaseline="middle";
+      ctx.fillText(CONFIG.LABEL_NAME, 0, ph/2 - padBottom/2 + 2);
+      ctx.globalAlpha=1;
+
+    }else if(this.type==="heart"){
+      ctx.translate(this.x, ySafe(this.y)); ctx.rotate(this.rot);
+      const s=this.size; ctx.scale(s,s);
+      ctx.beginPath(); ctx.moveTo(0,-1);
+      ctx.bezierCurveTo(1,-1.9, 3,-0.5, 0,2.1);
+      ctx.bezierCurveTo(-3,-0.5, -1,-1.9, 0,-1);
+      ctx.closePath(); ctx.fillStyle=this.color;
+      ctx.shadowColor="rgba(255,215,0,.35)"; ctx.shadowBlur=10; ctx.fill(); ctx.shadowBlur=0;
+
+    }else if(this.type==="flower"){
+      ctx.translate(this.x, ySafe(this.y)); ctx.rotate(this.rot);
+      const R=this.size;
+      for(let i=0;i<12;i++){
+        const a=(i/12)*Math.PI*2; ctx.save(); ctx.rotate(a);
+        const g=ctx.createRadialGradient(R*0.5,0,0, R*0.5,0,R*0.9);
+        g.addColorStop(0,"#ffe680"); g.addColorStop(1,"#ffbd2e");
+        ctx.fillStyle=g; ctx.beginPath(); ctx.ellipse(R*0.5,0,R*0.55,R*0.18,0,0,Math.PI*2); ctx.fill(); ctx.restore();
+      }
+      const g2=ctx.createRadialGradient(0,0,0,0,0,R*0.35);
+      g2.addColorStop(0,"#3a2400"); g2.addColorStop(1,"#8a5a00");
+      ctx.fillStyle=g2; ctx.beginPath(); ctx.arc(0,0,R*0.35,0,Math.PI*2); ctx.fill();
+
+    }else{ // sparkle
+      const yDraw = ySafe(this.y);
+      const p = Math.min(1, this.t / this.life);
+      const a = Math.sin(p*Math.PI);
+      ctx.globalAlpha = a * 0.95;
+      ctx.shadowColor="rgba(255,215,0,.85)"; ctx.shadowBlur=18;
+      ctx.beginPath(); ctx.arc(this.x, yDraw, this.r0*(1+0.8*a), 0, Math.PI*2); ctx.fillStyle="#ffd700"; ctx.fill();
+      ctx.shadowBlur=0; ctx.globalAlpha=1;
+    }
+    ctx.restore();
+  }
+}
+
+/* helper: rect redondeado */
+function roundRect(x,y,w,h,r,fill,fillStyle,strokeStyle){
+  const rr = Math.min(r, w/2, h/2);
+  ctx.beginPath();
+  ctx.moveTo(x+rr,y);
+  ctx.arcTo(x+w,y,x+w,y+h,rr);
+  ctx.arcTo(x+w,y+h,x,y+h,rr);
+  ctx.arcTo(x,y+h,x,y,rr);
+  ctx.arcTo(x,y,x+w,y,rr);
+  if(fill){ ctx.fillStyle = fillStyle || "#fff"; ctx.fill(); }
+  if(strokeStyle){ ctx.strokeStyle=strokeStyle; ctx.lineWidth=2; ctx.stroke(); }
+}
+
+/* ----------------- Motor & Balance ----------------- */
+let pool=[], active=[];
+function ensurePool(n){ while(pool.length+active.length<n) pool.push(new Drop()); }
+function photoCap(){ return (isMobile ? CONFIG.MAX_PHOTOS_MOBILE : CONFIG.MAX_PHOTOS_DESKTOP); }
+function countPhotos(){ let n=0; for(let i=0;i<active.length;i++) if(active[i].type==="photo") n++; return n; }
+
+function pickType(){
+  let {P_MSG,P_PHOTO,P_HEART,P_FLOWER,P_SPARK} = CONFIG;
+  if (countPhotos() >= photoCap()) P_PHOTO = 0;
+  const r=Math.random(), c1=P_MSG, c2=c1+P_PHOTO, c3=c2+P_HEART, c4=c3+P_FLOWER;
+  return r < c1 ? "msg" : r < c2 ? "photo" : r < c3 ? "heart" : r < c4 ? "flower" : "spark";
+}
+function spawn(n){ for(let i=0;i<n;i++){ const d = pool.pop() || new Drop(); d.init(pickType()); active.push(d); } }
+
+let last=performance.now(), start=performance.now();
+function loop(now){
+  const {w,h}=vp(); const dt=Math.min(0.033,(now-last)/1000); last=now;
+  ctx.fillStyle="rgba(0,0,0,.18)"; ctx.fillRect(0,0,w,h);
+
+  const targetBase = isMobile ? CONFIG.MAX_PARTICLES_MOBILE : CONFIG.MAX_PARTICLES_BASE;
+  const target = Math.round(targetBase * Math.min(1.25,(w*h)/(1280*720)));
+  ensurePool(target);
+
+  if(now-start<120) spawn(CONFIG.BOOT_SPAWN);
+  const deficit = target - active.length;
+  if(deficit>0) spawn(Math.min(deficit, Math.ceil(CONFIG.SPAWN_PER_SEC*dt)+1));
+
+  for(let i=active.length-1;i>=0;i--){
+    const d=active[i]; d.step(dt); d.draw();
+    if(!d.alive){ active.splice(i,1); pool.push(d); }
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ----------------- Interacción mínima ----------------- */
+// Música
+const bgm=document.getElementById('bgm'); const audioBtn=document.getElementById('audioBtn');
+function upAudio(){ audioBtn.textContent = bgm.muted ? "🔇" : "🔊"; }
+audioBtn.addEventListener('click', ()=>{ try{bgm.play();}catch{} bgm.muted=!bgm.muted; upAudio(); });
+addEventListener('click', ()=>{ if(bgm.muted){ try{bgm.play();}catch{} bgm.muted=false; upAudio(); } }, {once:true});
+
+// Lightbox
+const lightbox = document.getElementById('lightbox'); const lbImg = lightbox.querySelector('img');
+function openLightbox(imgEl){ lbImg.src = imgEl.src; lightbox.style.display="flex"; }
+lightbox.addEventListener('click', ()=>{ lightbox.style.display="none"; lbImg.src=""; });
+canvas.addEventListener('click', (ev)=>{
+  const rect=canvas.getBoundingClientRect();
+  const x=(ev.clientX-rect.left), y=(ev.clientY-rect.top);
+  for(let i=active.length-1;i>=0;i--){
+    const d=active[i];
+    if(d.type!=="photo") continue;
+    const b=d.bounds; if(!b) continue;
+    if(x>=b.x && x<=b.x+b.w && y>=b.y && y<=b.y+b.h){
+      const holder=d.holder; if(holder?.ok && holder.img){ openLightbox(holder.img); }
+      break;
+    }
+  }
+});
+
+/* ----------------- Inicio ----------------- */
+(async()=>{ try{ if(document.fonts?.ready) await document.fonts.ready; }catch{} resize(); upAudio(); requestAnimationFrame(t=>{ last=t; start=t; loop(t); }); })();
+</script>
+</body>
+</html>

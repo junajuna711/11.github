@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>💛 Te Amo Maritza 💛</title>
+<style>
+  :root{ --bg0:#070707; --bg1:#0f0f10; --gold:#ffd700; --pink:#ff6fb3; --white:#f8f8f8; }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    color:var(--white); overflow:hidden; cursor:default;
+    font-family: system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    background:
+      radial-gradient(1200px 800px at 50% -18%, rgba(255,215,0,.07), transparent 60%),
+      linear-gradient(180deg,var(--bg0),var(--bg1));
+  }
+  .bokeh{position:fixed;inset:-10%;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(240px 240px at 18% 14%, rgba(255,230,80,.06), transparent 65%),
+      radial-gradient(280px 280px at 82% 18%, rgba(255,180,120,.05), transparent 70%),
+      radial-gradient(260px 260px at 30% 72%, rgba(255,220,120,.055), transparent 70%),
+      radial-gradient(240px 240px at 76% 82%, rgba(255,160,200,.05), transparent 65%);
+    filter: blur(2px); animation: drift 26s linear infinite alternate;
+  }
+  @keyframes drift{from{transform:translateY(-1.2%)}to{transform:translateY(1.2%)}}
+  #scene{position:fixed;inset:0;display:block;z-index:1;
+    filter:
+      drop-shadow(0 0 8px rgba(255,215,0,.35))
+      drop-shadow(0 0 20px rgba(255,215,0,.25))
+      drop-shadow(0 0 28px rgba(255,111,179,.20));
+  }
+  #msg{
+    position:fixed; left:0; right:0; top:max(18px, env(safe-area-inset-top, 18px));
+    text-align:center; z-index:3; font-weight:700; letter-spacing:.04em;
+    font-size:clamp(1rem,1.6vw + .7rem,1.7rem);
+    text-shadow:0 0 6px rgba(255,215,0,.45), 0 0 18px rgba(255,215,0,.35), 0 0 34px rgba(255,111,179,.25);
+    opacity:0; animation: msgIn 2s ease 6s forwards;
+  }
+  @keyframes msgIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+  #audioBtn{
+    position:fixed;
+    right:max(16px, env(safe-area-inset-right, 16px));
+    bottom:max(16px, env(safe-area-inset-bottom, 16px));
+    z-index:4; cursor:pointer;
+    padding:10px 14px; border-radius:999px; color:#fff;
+    border:1px solid rgba(255,255,255,.25);
+    background:rgba(255,255,255,.12); backdrop-filter:blur(8px) saturate(1.1);
+  }
+</style>
+</head>
+<body>
+  <div class="bokeh"></div>
+  <canvas id="scene"></canvas>
+
+  <audio id="bgm" src="sonidos/musica.mp3" loop autoplay muted></audio>
+  <button id="audioBtn" title="Música">🔇</button>
+  <div id="msg">Para ti, con cariño 💛</div>
+
+<script>
+/* ===== PARÁMETROS ===== */
+const DRIFT_MS       = 3200;
+const ATTRACT_SPEED  = 0.020;
+const TEXT_STEP      = 6;            // ↓ aumenta densidad si lo bajas (4–6)
+const HEARTBEAT_HZ   = 0.9;
+const HEARTBEAT_AMPL = 0.03;
+const TEXT_LINES     = ["TE AMO","MARITZA"];  // ← aquí el nombre
+const TARGET_URL     = "sorpresa.html";
+/* ====================== */
+
+/* Viewport real */
+const dpr = Math.max(1, Math.min(2.5, devicePixelRatio || 1));
+function vp(){ const v = visualViewport; return v ? {w:Math.round(v.width), h:Math.round(v.height)} : {w:innerWidth,h:innerHeight}; }
+
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+
+function resize(){
+  const {w,h}=vp();
+  canvas.width = Math.floor(w*dpr);
+  canvas.height= Math.floor(h*dpr);
+  canvas.style.width=w+'px'; canvas.style.height=h+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  rebuildTargets(w,h);
+}
+addEventListener('resize', resize);
+visualViewport?.addEventListener('resize', resize);
+visualViewport?.addEventListener('scroll', resize);
+
+/* Colores */
+const gold = () => `hsl(51 100% ${56 + (Math.random()*18|0)}%)`;
+const pink1= () => `hsl(${335 + Math.random()*10} 90% ${58 + Math.random()*10}%)`;
+const pink2= () => `hsl(${345 + Math.random()*10} 85% ${55 + Math.random()*10}%)`;
+
+/* Nieve */
+class Snow{
+  constructor(v){ this.v=v; this.reset(true); }
+  reset(randY=false){
+    this.x=Math.random()*this.v.w; this.y=randY?Math.random()*this.v.h:-10;
+    this.r=1.4+Math.random()*3.0; this.vy=0.24+Math.random()*0.56;
+    this.a=Math.random()*Math.PI*2; this.dx=0.35+Math.random()*0.7;
+  }
+  step(v){
+    this.v=v; this.a+=0.01; this.y+=this.vy; this.x+=Math.sin(this.a)*this.dx;
+    if(this.y-this.r>this.v.h) this.reset(false);
+    if(this.x<-20) this.x=this.v.w+20; if(this.x>this.v.w+20) this.x=-20;
+    ctx.beginPath(); ctx.arc(this.x,this.y,this.r,0,Math.PI*2);
+    ctx.fillStyle="#FFD700"; ctx.globalAlpha=.9; ctx.fill(); ctx.globalAlpha=1;
+  }
+}
+
+/* Partículas */
+class Dot{
+  constructor(kind,color){ this.kind=kind; this.color=color; this.phase=Math.random()*Math.PI*2; this.reset(); }
+  reset(){
+    const {w,h}=vp();
+    this.x=Math.random()*w; this.y=Math.random()*h;
+    this.size=1.8+Math.random()*2.2; this.free=true; this.vy=0.55+Math.random()*0.35;
+    this.baseX=this.x; this.baseY=this.y; this.tx=this.x; this.ty=this.y; this.spark=Math.random()<0.06;
+  }
+  setTarget(x,y){ this.baseX=x; this.baseY=y; this.tx=x; this.ty=y; }
+  targetHeart(t){
+    const {w,h}=vp(); if(this.kind!=='heart') return {x:this.baseX,y:this.baseY};
+    const cx=w/2,cy=h/2, k=1+HEARTBEAT_AMPL*Math.sin(t*2*Math.PI*HEARTBEAT_HZ);
+    return {x:cx+(this.baseX-cx)*k, y:cy+(this.baseY-cy)*k};
+  }
+  step(t,at){
+    const {w,h}=vp();
+    if(this.free){ this.y+=this.vy; if(this.y>h+10){this.y=-10; this.x=Math.random()*w;} }
+    else{ const p=this.targetHeart(t); const k=ATTRACT_SPEED*at; this.x+=(p.x-this.x)*k; this.y+=(p.y-this.y)*k; }
+    let sc=1; if(!this.free&&this.kind==='text') sc=1+0.35*Math.sin(t*2.2+this.phase);
+    ctx.beginPath(); ctx.arc(this.x,this.y,this.size*sc,0,Math.PI*2);
+    ctx.shadowColor=this.kind==='heart'?"rgba(255,215,0,.58)":"rgba(255,120,170,.6)";
+    ctx.shadowBlur=this.spark?16:10; ctx.fillStyle=this.color; ctx.fill(); ctx.shadowBlur=0;
+    if(this.spark&&!this.free){ ctx.globalAlpha=.75; ctx.beginPath(); ctx.arc(this.x,this.y,this.size*.45,0,Math.PI*2); ctx.fillStyle="#fff"; ctx.fill(); ctx.globalAlpha=1; }
+  }
+}
+
+/* Figuras */
+let heartCenter={x:0,y:0}, heartScale=1, textBBox={x:0,y:0,w:0,h:0};
+
+function buildHeartOutline(n,w,h){
+  const pts=[]; heartCenter={x:w/2,y:h/2};
+  const s = Math.max(80, Math.min(w,h)*0.78) / 32; // [-16..16] -> 32
+  heartScale = s;
+  for(let i=0;i<n;i++){
+    const t=(i/n)*Math.PI*2;
+    const x=16*Math.pow(Math.sin(t),3);
+    const y=13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);
+    pts.push({x:heartCenter.x + x*s, y:heartCenter.y - y*s});
+  }
+  return pts;
+}
+
+/* Un único canvas para dos líneas centradas */
+function buildTextLines(lines,w,h){
+  const minDim=Math.min(w,h);
+  const sizes=[Math.max(22,Math.floor(minDim*0.18)), Math.max(20,Math.floor(minDim*0.16))];
+  const gap = Math.max(8, Math.floor(minDim*0.035));
+
+  const meas = document.createElement('canvas').getContext('2d');
+  const widths = lines.map((t,i)=>{ meas.font=`bold ${sizes[i]}px Arial, system-ui, Segoe UI`; return Math.ceil(meas.measureText(t).width); });
+  const tw = Math.max(...widths) + 24;
+  const th = Math.ceil(sizes[0]*1.25 + sizes[1]*1.25 + gap);
+
+  const off = document.createElement('canvas'); off.width=tw; off.height=th;
+  const g = off.getContext('2d');
+  g.fillStyle="#fff"; g.textAlign="center"; g.textBaseline="middle";
+  g.font=`bold ${sizes[0]}px Arial, system-ui, Segoe UI`;
+  g.fillText(lines[0], tw/2, sizes[0]*0.75);
+  g.font=`bold ${sizes[1]}px Arial, system-ui, Segoe UI`;
+  g.fillText(lines[1], tw/2, sizes[0]*1.25 + gap + sizes[1]*0.5);
+
+  const data = g.getImageData(0,0,tw,th).data;
+  const pts=[];
+  const ox=(w-tw)/2, oy=(h-th)/2 + Math.max(8, Math.floor(minDim*0.02));
+
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  const step = Math.max(4, TEXT_STEP);
+  for(let y=0;y<th;y+=step){
+    for(let x=0;x<tw;x+=step){
+      if(data[(y*tw+x)*4 + 3] > 90){
+        const px=ox+x, py=oy+y;
+        pts.push({x:px,y:py});
+        if(px<minX)minX=px; if(py<minY)minY=py; if(px>maxX)maxX=px; if(py>maxY)maxY=py;
+      }
+    }
+  }
+  if(pts.length < 200){
+    for(let y=0;y<th;y+=Math.max(2, step-2)){
+      for(let x=0;x<tw;x+=Math.max(2, step-2)){
+        if(data[(y*tw+x)*4 + 3] > 60){ pts.push({x:ox+x, y:oy+y}); }
+      }
+    }
+    minX=ox; minY=oy; maxX=ox+tw; maxY=oy+th;
+  }
+
+  textBBox = { x:(minX===Infinity?0:minX)-8, y:(minY===Infinity?0:minY)-8,
+               w:(maxX===-Infinity?0:(maxX-minX))+16, h:(maxY===-Infinity?0:(maxY-minY))+16 };
+  return pts;
+}
+
+/* Hit-tests */
+function isInText(x,y){ return x>=textBBox.x && x<=textBBox.x+textBBox.w && y>=textBBox.y && y<=textBBox.y+textBBox.h; }
+function isInHeart(x,y){
+  const xr=(x-heartCenter.x)/heartScale, yr=-(y-heartCenter.y)/heartScale;
+  const a=xr*xr+yr*yr-1; const F=a*a*a - xr*xr*yr*yr*yr; return F<=0;
+}
+
+/* Estado */
+let snows=[], dots=[], heartTargets=[], textTargets=[];
+let startTime=performance.now();
+
+function counts(w,h){
+  const area=w*h, minDim=Math.min(w,h);
+  return { snow:Math.max(200, Math.round(area/14000)),
+           heart:Math.max(900, Math.round((minDim/800)*1200)) };
+}
+
+function rebuildTargets(w,h){
+  const {snow,heart}=counts(w,h);
+  if(snows.length!==snow) snows = Array.from({length:snow}, ()=>new Snow({w,h}));
+  heartTargets = buildHeartOutline(heart,w,h);
+  textTargets  = buildTextLines(TEXT_LINES,w,h);
+
+  const total = heartTargets.length + textTargets.length;
+  if(dots.length < total){
+    for(let i=dots.length;i<total;i++){
+      const kind = i<heartTargets.length ? 'heart':'text';
+      dots.push(new Dot(kind, kind==='heart'?gold():(i%2?pink1():pink2())));
+    }
+  } else if(dots.length>total) dots.length=total;
+
+  let k=0;
+  for(let i=0;i<heartTargets.length;i++,k++){ dots[k].kind='heart'; dots[k].setTarget(heartTargets[i].x, heartTargets[i].y); dots[k].color=gold(); }
+  for(let j=0;j<textTargets.length;j++,k++){  dots[k].kind='text';  dots[k].setTarget(textTargets[j].x,  textTargets[j].y); dots[k].color=(j%2)?pink1():pink2(); }
+
+  startTime=performance.now();
+}
+
+/* Animación */
+function loop(now){
+  const {w,h}=vp(); const t=(now-startTime)/1000;
+  ctx.fillStyle="rgba(0,0,0,.22)"; ctx.fillRect(0,0,w,h);
+  snows.forEach(s=>s.step({w,h}));
+  let at=0; const after=now-startTime-DRIFT_MS; if(after>0) at=Math.min(1, after/900);
+  dots.forEach(d=>d.free=(now-startTime<DRIFT_MS));
+  dots.forEach(d=>d.step(t,at));
+  requestAnimationFrame(loop);
+}
+
+/* Audio */
+const bgm=document.getElementById('bgm'), btn=document.getElementById('audioBtn');
+function up(){ if(bgm) btn.textContent = bgm.muted ? "🔇" : "🔊"; }
+btn.addEventListener('click', ()=>{ try{bgm.play();}catch{} bgm.muted=!bgm.muted; up(); });
+addEventListener('click', ()=>{ if(bgm.muted){ try{bgm.play();}catch{} bgm.muted=false; up(); } }, {once:true});
+up();
+
+/* Click en corazón o texto → abrir otra página */
+function pos(e){ const r=canvas.getBoundingClientRect(); const t=e.touches?e.touches[0]:e; return {x:t.clientX-r.left, y:t.clientY-r.top}; }
+function hover(e){ const p=pos(e); document.body.style.cursor=(isInHeart(p.x,p.y)||isInText(p.x,p.y))?'pointer':'default'; }
+function go(e){ const p=pos(e); if(isInHeart(p.x,p.y)||isInText(p.x,p.y)) window.open(TARGET_URL,'_blank','noopener'); }
+canvas.addEventListener('mousemove', hover, {passive:true});
+canvas.addEventListener('click', go, {passive:true});
+canvas.addEventListener('touchend', go, {passive:true});
+
+/* Inicio */
+(async()=>{ try{ if(document.fonts?.ready) await document.fonts.ready; }catch{} resize(); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>
